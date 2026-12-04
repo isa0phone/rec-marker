@@ -32,11 +32,9 @@
   #date { color: var(--sub); font-size: 14px; }
   #last { height: 40px; margin: 8px 0 12px; border-radius: 10px; display: flex; align-items: center;
     justify-content: center; font-weight: 700; font-size: 18px; color: var(--sub); transition: background .4s; }
-  .marks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .mk { border: 0; border-radius: 18px; height: 150px; font-size: 30px; font-weight: 800; color: #fff; }
-  .mk:active { transform: scale(.97); filter: brightness(.9); }
-  #bNG { background: var(--ng); }
-  #bCHK { background: var(--chk); }
+  .marks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mk { border: 0; border-radius: 16px; height: 84px; font-size: 24px; font-weight: 800; color: #fff; }
+  .mk:active { transform: scale(.97); filter: brightness(.88); }
   .row { display: flex; gap: 8px; margin-top: 12px; }
   /* iPhone は 16px 未満の入力欄を触ると画面を拡大したままにするので、入力欄と選択は 16px 以上にする */
   input[type=text], input[type=password] { flex: 1; min-width: 0; font-size: 17px; padding: 10px 12px; border-radius: 10px;
@@ -51,7 +49,6 @@
   li.sel { background: var(--sel); }
   li .t { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--sub); }
   li .k { font-weight: 700; min-width: 3.5em; }
-  li .k.NG { color: var(--ng); } li .k.要確認 { color: var(--chk); }
   li .n { flex: 1; overflow-wrap: anywhere; }
   .empty { color: var(--sub); padding: 16px; text-align: center; }
   .foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -80,9 +77,7 @@
 <header><div id="clock">--:--:--</div><div id="date"></div></header>
 <div id="last">ボタンを押すと時刻を記録</div>
 
-<div class="marks">
-  <button class="mk" id="bNG">NG</button>
-  <button class="mk" id="bCHK">要確認</button>
+<div class="marks" id="marks">
 </div>
 
 <div class="row">
@@ -125,7 +120,11 @@
 </script>
 <script>
 (() => {
-  const KEY = "marker:";                      // localStorage: marker:YYYYMMDD → [{time, kind, note}]
+  // ボタン（種類と色）。PC 版（marker.py の DEFAULT_KEYS）と同じ名前にする
+  const KINDS = [["リテイク", "#d9534f"], ["かみ", "#e07b2a"], ["言い直し", "#c49a00"],
+                 ["書き直し", "#2f86c0"], ["雑音", "#7b62b8"], ["要確認", "#6b6b6b"]];
+  const color = k => (KINDS.find(x => x[0] === k) || [k, k === "NG" ? "#d9534f" : "#6b6b6b"])[1];
+  const KEY = "marker:";                     // localStorage: marker:YYYYMMDD → [{time, kind, note}]
   const $ = id => document.getElementById(id);
   const pad = (n, w = 2) => String(n).padStart(w, "0");
   const ymd = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
@@ -165,7 +164,7 @@
       const li = document.createElement("li"); if (i === sel) li.className = "sel";
       li.innerHTML = `<span class="t"></span><span class="k"></span><span class="n"></span>`;
       li.children[0].textContent = m[i].time.slice(11, 19);
-      li.children[1].textContent = m[i].kind; li.children[1].classList.add(m[i].kind);
+      li.children[1].textContent = m[i].kind; li.children[1].style.color = color(m[i].kind);
       li.children[2].textContent = m[i].note || "";
       li.onclick = () => { sel = sel === i ? -1 : i; render(); };
       ul.appendChild(li);
@@ -178,12 +177,15 @@
     const m = load(d); m.push({ time: stamp(now), kind, note: "" }); save(d, m);
     day = d; sel = -1;
     const el = $("last"); el.textContent = `${stamp(now).slice(11, 19)}  ${kind}`; el.style.color = "var(--fg)";
-    el.style.background = kind === "NG" ? "var(--ng-bg)" : "var(--chk-bg)";
+    el.style.background = color(kind) + "40";     // ボタンの色を薄くして一瞬光らせる
     clearTimeout(mark.t); mark.t = setTimeout(() => { el.style.background = "transparent"; }, 1500);
     render(); msg("");
   }
-  $("bNG").onclick = () => mark("NG");
-  $("bCHK").onclick = () => mark("要確認");
+  for (const [kind, c] of KINDS) {
+    const b = document.createElement("button");
+    b.className = "mk"; b.textContent = kind; b.style.background = c;
+    b.onclick = () => mark(kind); $("marks").appendChild(b);
+  }
 
   function addNote() {
     const t = $("note").value.trim(), m = load(day);
