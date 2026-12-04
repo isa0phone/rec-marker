@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="収録マーカー">
+<meta name="theme-color" content="#f6f5f2">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>収録マーカー</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --fg: #1f1f1f; --sub: #6b6b6b; --line: #dcdad4; --card: #ffffff;
+    --ng: #d9534f; --ng-bg: #f8d7d6; --chk: #b98900; --chk-bg: #f8ebc4; --sel: #e6eefc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #17171a; --fg: #ededed; --sub: #9a9a9f; --line: #34343a; --card: #222226;
+      --ng: #ff6b66; --ng-bg: #4a2423; --chk: #f0c040; --chk-bg: #463a17; --sel: #263450; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, "Hiragino Sans", "Meiryo UI", sans-serif; }
+  body { padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px); max-width: 560px; margin: 0 auto;
+    touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  header { display: flex; align-items: baseline; justify-content: space-between; padding-top: 12px; }
+  #clock { font: 700 44px/1.1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .02em; }
+  #date { color: var(--sub); font-size: 14px; }
+  #last { height: 40px; margin: 8px 0 12px; border-radius: 10px; display: flex; align-items: center;
+    justify-content: center; font-weight: 700; font-size: 18px; color: var(--sub); transition: background .4s; }
+  .marks { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mk { border: 0; border-radius: 18px; height: 150px; font-size: 30px; font-weight: 800; color: #fff; }
+  .mk:active { transform: scale(.97); filter: brightness(.9); }
+  #bNG { background: var(--ng); }
+  #bCHK { background: var(--chk); }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  input[type=text] { flex: 1; min-width: 0; font-size: 17px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--card); color: var(--fg); -webkit-user-select: text; user-select: text; }
+  button.s { font-size: 15px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card); color: var(--fg); white-space: nowrap; }
+  button.s:active { filter: brightness(.92); }
+  ul { list-style: none; padding: 0; margin: 12px 0 0; border: 1px solid var(--line); border-radius: 12px;
+    background: var(--card); max-height: 38vh; overflow-y: auto; }
+  li { display: flex; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 16px; }
+  li:first-child { border-top: 0; }
+  li.sel { background: var(--sel); }
+  li .t { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--sub); }
+  li .k { font-weight: 700; min-width: 3.5em; }
+  li .k.NG { color: var(--ng); } li .k.要確認 { color: var(--chk); }
+  li .n { flex: 1; overflow-wrap: anywhere; }
+  .empty { color: var(--sub); padding: 16px; text-align: center; }
+  .foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .foot .grow { flex: 1; }
+  select { font-size: 15px; padding: 9px 8px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card); color: var(--fg); }
+  #msg { color: var(--sub); font-size: 13px; margin-top: 10px; min-height: 1.2em; }
+  label.wl { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--sub); }
+</style>
+</head>
+<body>
+<header><div id="clock">--:--:--</div><div id="date"></div></header>
+<div id="last">ボタンを押すと時刻を記録</div>
+
+<div class="marks">
+  <button class="mk" id="bNG">NG</button>
+  <button class="mk" id="bCHK">要確認</button>
+</div>
+
+<div class="row">
+  <input type="text" id="note" placeholder="一言メモ（直前か選んだマークに付く）" enterkeyhint="done">
+  <button class="s" id="bNote">付ける</button>
+</div>
+
+<ul id="list"></ul>
+
+<div class="foot">
+  <button class="s" id="bUndo">直前を取消</button>
+  <button class="s" id="bClrNote">メモを消す</button>
+  <span class="grow"></span>
+  <label class="wl"><input type="checkbox" id="wake"> 画面を消さない</label>
+</div>
+<div class="foot">
+  <select id="day"></select>
+  <button class="s grow" id="bExport">書き出し（OneDrive へ）</button>
+</div>
+<div id="msg"></div>
+
+<script>
+(() => {
+  const KEY = "marker:";                       // localStorage: marker:YYYYMMDD → [{time, kind, note}]
+  const $ = id => document.getElementById(id);
+  const pad = (n, w = 2) => String(n).padStart(w, "0");
+  const ymd = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const stamp = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+                     `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+  const msg = t => { $("msg").textContent = t; };
+
+  function store(k, v) {
+    try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(v)); }
+    catch (e) { msg("※ この端末に保存できません（プライベートブラウズでは保存されません）"); return null; }
+  }
+  let device = store("marker-device");
+  if (!device) { device = "iPhone-" + Math.random().toString(36).slice(2, 8); store("marker-device", device); }
+
+  let day = ymd(new Date());                   // 表示・書き出しする日
+  let sel = -1;                                // 選んだマーク（marks の添字）。-1 = なし
+  const load = d => store(KEY + d) || [];
+  const save = (d, m) => store(KEY + d, m);
+
+  function days() {
+    const out = new Set([ymd(new Date())]);
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(KEY)) out.add(k.slice(KEY.length)); } } catch (e) {}
+    return [...out].sort().reverse();
+  }
+  function fillDays() {
+    const s = $("day"); s.innerHTML = "";
+    for (const d of days()) {
+      const o = document.createElement("option");
+      o.value = d; o.textContent = `${d.slice(0, 4)}/${d.slice(4, 6)}/${d.slice(6)}（${load(d).length}件）`;
+      if (d === day) o.selected = true; s.appendChild(o);
+    }
+  }
+  function render() {
+    const m = load(day), ul = $("list"); ul.innerHTML = "";
+    if (!m.length) { ul.innerHTML = '<li class="empty">まだ記録はありません</li>'; }
+    for (let i = m.length - 1; i >= 0; i--) {
+      const li = document.createElement("li"); if (i === sel) li.className = "sel";
+      li.innerHTML = `<span class="t"></span><span class="k"></span><span class="n"></span>`;
+      li.children[0].textContent = m[i].time.slice(11, 19);
+      li.children[1].textContent = m[i].kind; li.children[1].classList.add(m[i].kind);
+      li.children[2].textContent = m[i].note || "";
+      li.onclick = () => { sel = sel === i ? -1 : i; render(); };
+      ul.appendChild(li);
+    }
+    fillDays();
+  }
+
+  function mark(kind) {
+    const now = new Date(), d = ymd(now);
+    const m = load(d); m.push({ time: stamp(now), kind, note: "" }); save(d, m);
+    day = d; sel = -1;
+    const el = $("last"); el.textContent = `${stamp(now).slice(11, 19)}  ${kind}`; el.style.color = "var(--fg)";
+    el.style.background = kind === "NG" ? "var(--ng-bg)" : "var(--chk-bg)";
+    clearTimeout(mark.t); mark.t = setTimeout(() => { el.style.background = "transparent"; }, 1500);
+    render(); msg("");
+  }
+  $("bNG").onclick = () => mark("NG");
+  $("bCHK").onclick = () => mark("要確認");
+
+  function addNote() {
+    const t = $("note").value.trim(), m = load(day);
+    if (!t || !m.length) return;
+    const i = sel >= 0 ? sel : m.length - 1;
+    m[i].note = ((m[i].note || "") + " " + t).trim(); save(day, m);
+    $("note").value = ""; $("note").blur(); render();
+  }
+  $("bNote").onclick = addNote;
+  $("note").addEventListener("keydown", e => { if (e.key === "Enter") addNote(); });
+
+  $("bUndo").onclick = () => {
+    const m = load(day); if (!m.length) return;
+    const x = m[m.length - 1];
+    if (!confirm(`${x.time.slice(11, 19)} ${x.kind} を取り消しますか？`)) return;
+    m.pop(); save(day, m); sel = -1; render(); msg(`取り消し: ${x.time.slice(11, 19)} ${x.kind}`);
+  };
+  $("bClrNote").onclick = () => {
+    const m = load(day); if (sel < 0 || !m[sel]) { msg("メモを消すマークを一覧から選んでください"); return; }
+    m[sel].note = ""; save(day, m); render();
+  };
+  $("day").onchange = e => { day = e.target.value; sel = -1; render(); };
+
+  $("bExport").onclick = async () => {
+    const m = load(day);
+    if (!m.length) { msg("この日の記録はありません"); return; }
+    const name = `収録マーカー_${day}.json`;
+    const text = JSON.stringify({ device, marks: m }, null, 1) + "\n";
+    const file = new File([text], name, { type: "application/json" });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        msg(`${name} を共有しました（OneDrive の 2026年度/marker に保存してください）`); return;
+      }
+    } catch (e) { if (e.name === "AbortError") return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    msg(`${name} をダウンロードしました`);
+  };
+
+  // 画面を消さない（収録中にロックされないように）
+  let lock = null;
+  async function wake(on) {
+    try {
+      if (on && "wakeLock" in navigator) { lock = await navigator.wakeLock.request("screen"); }
+      else if (!on && lock) { await lock.release(); lock = null; }
+      else if (on) { msg("この端末では画面を消さない設定が使えません"); $("wake").checked = false; }
+    } catch (e) { msg("画面を消さない設定ができませんでした"); $("wake").checked = false; }
+  }
+  $("wake").onchange = e => wake(e.target.checked);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && $("wake").checked) wake(true); });
+
+  function tick() {
+    const n = new Date();
+    $("clock").textContent = `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}`;
+    $("date").textContent = `${n.getMonth() + 1}/${n.getDate()}`;
+  }
+  setInterval(tick, 250); tick(); render();
+
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>
