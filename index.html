@@ -33,6 +33,7 @@
   header { display: flex; align-items: baseline; justify-content: space-between; padding-top: 12px; }
   #clock { font: 700 44px/1.1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .02em; }
   #date { color: var(--sub); font-size: 14px; }
+  .gear { border: 0; background: none; color: var(--sub); font-size: 22px; padding: 4px 2px 4px 8px; }
   #last { height: 36px; margin: 6px 0 10px; border-radius: 10px; display: flex; align-items: center;
     justify-content: center; font-weight: 700; font-size: 18px; color: var(--sub); transition: background .4s; }
   .marks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -47,7 +48,7 @@
   button.s:active { filter: brightness(.92); }
   ul { list-style: none; padding: 0; margin: 12px 0 0; border: 1px solid var(--line); border-radius: 12px;
     background: var(--card); overflow-y: auto; -webkit-overflow-scrolling: touch; }
-  body > ul { flex: 1 1 auto; min-height: 60px; }
+  body > ul { flex: 1 1 auto; min-height: 44px; }
   li { display: flex; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 16px; }
   li:first-child { border-top: 0; }
   li.sel { background: var(--sel); }
@@ -57,6 +58,9 @@
   .empty { color: var(--sub); padding: 16px; text-align: center; }
   .foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .foot .grow { flex: 1; }
+  .foot.send { display: grid; grid-template-columns: auto 1fr 1fr; }
+  .foot.send > * { min-width: 0; }
+  .foot.send .s { padding-left: 4px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; }
   select { font-size: 16px; padding: 9px 8px; border-radius: 10px; border: 1px solid var(--line);
     background: var(--card); color: var(--fg); }
   #msg { color: var(--sub); font-size: 13px; margin-top: 10px; min-height: 1.2em; }
@@ -78,7 +82,7 @@
   </div>
   <div id="gateMsg"></div>
 </div>
-<header><div id="clock">--:--:--</div><div id="date"></div></header>
+<header><div id="clock">--:--:--</div><div><span id="date"></span> <button class="gear" id="bSet" aria-label="設定">⚙</button></div></header>
 <div id="last">ボタンを押すと時刻を記録</div>
 
 <div class="marks" id="marks">
@@ -97,9 +101,10 @@
   <span class="grow"></span>
   <label class="wl"><input type="checkbox" id="wake"> 画面を消さない</label>
 </div>
-<div class="foot">
+<div class="foot send">
   <select id="day"></select>
-  <button class="s grow" id="bExport">書き出し（OneDrive へ）</button>
+  <button class="s grow" id="bExport">① 書き出し</button>
+  <button class="s grow" id="bOD">② OneDrive へ</button>
 </div>
 <div id="msg"></div>
 
@@ -157,7 +162,7 @@
     const s = $("day"); s.innerHTML = "";
     for (const d of days()) {
       const o = document.createElement("option");
-      o.value = d; o.textContent = `${d.slice(0, 4)}/${d.slice(4, 6)}/${d.slice(6)}（${load(d).length}件）`;
+      o.value = d; o.textContent = `${+d.slice(4, 6)}/${+d.slice(6)} ${load(d).length}件`;
       if (d === day) o.selected = true; s.appendChild(o);
     }
   }
@@ -222,12 +227,30 @@
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file] });
-        msg(`${name} を共有しました（OneDrive の 2026年度/marker に保存してください）`); return;
+        msg(`${name} を書き出しました。次に「② OneDrive へ」→ ＋ → アップロード で送ってください`); return;
       }
     } catch (e) { if (e.name === "AbortError") return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-    msg(`${name} をダウンロードしました`);
+    msg(`${name} を保存しました。次に「② OneDrive へ」→ ＋ → アップロード で送ってください`);
+  };
+
+  // OneDrive の marker フォルダへのリンク（端末ごとに設定。公開ページなので HTML には書かない）
+  const OD_KEY = "marker-od-link";
+  function setLink() {
+    const cur = store(OD_KEY) || "";
+    const v = prompt("OneDrive の marker フォルダのリンクを貼り付けてください\n（Teams などで共有されたリンク。空にすると消します）", cur);
+    if (v === null) return false;
+    const t = v.trim();
+    if (t && !/^https:\/\//.test(t)) { alert("https:// で始まるリンクを貼り付けてください"); return false; }
+    store(OD_KEY, t); msg(t ? "OneDrive のリンクを設定しました" : "OneDrive のリンクを消しました");
+    return !!t;
+  }
+  $("bSet").onclick = setLink;
+  $("bOD").onclick = () => {
+    let link = store(OD_KEY);
+    if (!link) { if (!setLink()) return; link = store(OD_KEY); }
+    window.open(link, "_blank");
   };
 
   // 画面を消さない（収録中にロックされないように）

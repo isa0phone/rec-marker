@@ -1,5 +1,5 @@
 // 一度開けばネットが無くても動くように、ページを端末に保存しておく
-const CACHE = "marker-v5";
+const CACHE = "marker-v6";
 const FILES = ["./", "index.html", "manifest.json", "icon-180.png", "icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))));
 self.addEventListener("activate", e => e.waitUntil(
